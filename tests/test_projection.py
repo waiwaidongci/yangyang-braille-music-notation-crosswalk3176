@@ -17,8 +17,9 @@ class ProjectionTests(unittest.TestCase):
         self.id = self.sample['entries'][0]['id']
         self.put(self.sample['edition'], self.sample['entries'], 0)
 
-    def put(self, name, items, expected):
-        self.app.dispatch('stage-music-crosswalk', {'edition': name, 'source': 'test intake source', 'entries': items})
+    def put(self, name, items, expected, source='test intake source'):
+        self.app.dispatch('stage-music-crosswalk',
+                          {'edition': name, 'source': source, 'entries': items})
         return self.app.dispatch('publish-music-notation', {'edition': name, 'expected_generation': expected})[0]
 
     def test_removed_record_does_not_erase_historical_evidence(self):
@@ -67,3 +68,57 @@ class ProjectionTests(unittest.TestCase):
             report = projection.coverage_by_edition(db, {'scope': {'scope': 'reading-room-score', 'context': 'pitch', 'source_language': 'en', 'target_language': 'es', 'cells': '⠙'}['scope']})
         self.assertEqual(report['coverage'][0]['active_records'], len(self.sample['entries']) - 1)
         self.assertEqual(report['coverage'][0]['edition'], self.sample['edition'])
+
+    def _entry(self, entity, revision):
+        base = dict(self.sample['entries'][0])
+        base['id'] = entity
+        base['revision'] = revision
+        base['scope'] = 'reprint-score'
+        return base
+
+    def test_restore_credits_identical_text_back_to_original_library(self):
+        # North supplies eight pages; South re-delivers four of them unchanged
+        # but under its own batch and higher revisions.
+        north = [self._entry(f'page-{slot}', 1) for slot in range(1, 9)]
+        self.put('north-edition', north, 1)
+        south = [self._entry(f'page-{slot}', 2) for slot in range(1, 5)]
+        self.put('south-edition', south, 2, 'South intake source')
+        with self.app.storage.connection() as db:
+            head = projection.provenance(db, {'generation': 3, 'scope': 'reprint-score'})
+            self.assertEqual(head['library_page_counts'], [
+                {'library': 'South intake source', 'pages': 4},
+                {'library': 'test intake source', 'pages': 4},
+            ])
+        # Restore the generation supplied solely by the North library.
+        self.app.dispatch('restore-publication',
+                          {'expected_generation': 3, 'generation': 2, 'reason': 'return to North edition'})
+        with self.app.storage.connection() as db:
+            restored = projection.provenance(db, {'generation': 4, 'scope': 'reprint-score'})
+            self.assertEqual(restored['page_count'], 8)
+            self.assertTrue(all(page['edition'] == 'north-edition' for page in restored['pages']))
+            self.assertEqual(restored['library_page_counts'],
+                             [{'library': 'test intake source', 'pages': 8}])
+            self.assertEqual(restored['batch_page_counts'],
+                             [{'edition': 'north-edition', 'pages': 8}])
+            # The page text and readings are byte-identical to the chosen edition.
+            chosen = projection.latest(db, 2)
+            for page in restored['pages']:
+                current = projection.latest(db, 4)[page['id']]
+                self.assertEqual(current['payload'], chosen[page['id']]['payload'])
+                self.assertEqual(current['evidence_revision'], chosen[page['id']]['evidence_revision'])
+
+    def test_late_low_revision_correction_never_replaces_restored_pages(self):
+        north = [self._entry(f'leaf-{slot}', 1) for slot in range(1, 9)]
+        self.put('north-only', north, 1)
+        south = [self._entry('leaf-1', 3), self._entry('leaf-2', 3)]
+        self.put('south-copy', south, 2, 'South intake source')
+        self.app.dispatch('restore-publication',
+                          {'expected_generation': 3, 'generation': 2, 'reason': 'restore North edition'})
+        # A late delivery carrying the old low revision must stay behind the fence.
+        late = self.put('late-low', [self._entry('leaf-1', 2), self._entry('leaf-2', 2)], 4)
+        self.assertEqual(late['applied'], 0)
+        with self.app.storage.connection() as db:
+            provenance = projection.provenance(db, {'generation': 5, 'scope': 'reprint-score'})
+            self.assertTrue(all(page['edition'] == 'north-only' for page in provenance['pages']))
+            omissions = projection.omissions(db, {'generation': 5})['omissions']
+            self.assertEqual({row['reason'] for row in omissions}, {'revision_fence'})

@@ -117,12 +117,46 @@ def restore(db, data):
         old = before.get(entity)
         target = historical.get(entity)
         body = target['payload'] if target is not None else None
-        if old is not None and old['payload'] == body:
-            continue
+        # The body must match, but so must the source attribution and the
+        # evidence revision of the chosen generation. A later identical-text
+        # re-delivery from another library keeps the same payload while moving
+        # the provenance, so a payload-only comparison would leave the restored
+        # page credited to the wrong library.
+        old_evidence = old['evidence_revision'] if old is not None else None
+        target_evidence = target['evidence_revision'] if target is not None else None
         origin = target['edition'] if target is not None else old['edition']
-        write(db, number, entity, old['revision'], body, origin, target['evidence_revision'] if target is not None else None)
+        if (old is not None and old['payload'] == body and old['edition'] == origin
+                and old_evidence == target_evidence):
+            continue
+        write(db, number, entity, old['revision'], body, origin, target_evidence)
         count += 1
     return {'generation': number, 'restored_from': selected, 'applied': count}
+
+
+def provenance(db, data):
+    number = generation(db, data.get('generation'))
+    scope = data.get('scope')
+    if scope is not None:
+        scope = intake.identifier(scope, 'scope')
+    rows = latest(db, number).values()
+    pages = []
+    library_pages = {}
+    batch_pages = {}
+    for row in rows:
+        if scope is not None and row['scope'] != scope:
+            continue
+        delivery = db.execute('SELECT source FROM feed_delivery WHERE edition=?', (row['edition'],)).fetchone()
+        library = delivery['source'] if delivery is not None else None
+        pages.append({'id': row['entity'], 'revision': row['revision'],
+                      'evidence_revision': row['evidence_revision'],
+                      'edition': row['edition'], 'library': library})
+        library_pages[library] = library_pages.get(library, 0) + 1
+        batch_pages[row['edition']] = batch_pages.get(row['edition'], 0) + 1
+    pages.sort(key=lambda item: item['id'])
+    libraries = [{'library': name, 'pages': total} for name, total in sorted(library_pages.items(), key=lambda kv: (kv[0] is None, kv[0]))]
+    batches = [{'edition': name, 'pages': total} for name, total in sorted(batch_pages.items())]
+    return {'generation': number, 'page_count': len(pages), 'pages': pages,
+            'library_page_counts': libraries, 'batch_page_counts': batches}
 
 
 def omissions(db, data):

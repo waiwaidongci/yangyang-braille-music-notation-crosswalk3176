@@ -48,6 +48,7 @@ service/             业务服务包
     semantics.py       Resolve Braille music token crosswalks without losing notation context.
     verify.py          Compute coverage checks from the durable read model and compare successive reports.
     workflow.py        Expose publication, integrity checking, and contextual reading-room actions.
+    licensing.py       Reprint provenance, authorization packages, contract signing and press runs.
 tests/               领域规则、持久化、HTTP 与 CLI 的回归测试
 fixtures/            演示步骤及可复用业务示例输入
 docs/                API、运维与业务操作步骤
@@ -63,4 +64,5 @@ Makefile             test、demo 和 run 快捷命令
 
 - [HTTP 接口](docs/API.md)与[HTTP 示例请求](examples/actions.http)
 - [端到端演示](docs/SCENARIO.md)
+- [复版来源与重印授权](docs/LICENSING.md)
 - [备份与恢复](docs/OPERATIONS.md)

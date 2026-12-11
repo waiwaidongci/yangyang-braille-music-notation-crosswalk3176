@@ -1,5 +1,5 @@
 """Expose publication, integrity checking, and contextual reading-room actions."""
-from . import intake, locator, projection, semantics, verify
+from . import intake, licensing, locator, projection, semantics, verify
 
 
 def configure(db):
@@ -7,6 +7,7 @@ def configure(db):
     projection.setup(db)
     verify.setup(db)
     locator.setup(db)
+    licensing.setup(db)
 
 
 ACTIONS = {
@@ -21,6 +22,7 @@ ACTIONS = {
     'read-source-line': intake.line_at,
     'delivery-manifest': intake.manifest,
     'restore-publication': projection.restore,
+    'read-publication-provenance': projection.provenance,
     'preview-source-correction': projection.preview,
     'publication-omissions': projection.omissions,
     'source-history': projection.timeline,
@@ -37,6 +39,19 @@ ACTIONS = {
     'open-repair-case': verify.open_case,
     'resolve-repair-case': verify.finish_case,
     'track-recurring-findings': verify.recurring_issues,
+    'register-reprint-order': licensing.register_order,
+    'register-license-package': licensing.register_package,
+    'sign-reprint-contract': licensing.sign,
+    'start-press-run': licensing.press,
+    'read-reprint-payment': licensing.payment_readback,
+    'read-reprint-order': licensing.order_readback,
 }
 
-REPLAY_ACTIONS = set()
+# Idempotent write actions: retries with the same Idempotency-Key return the
+# stored receipt and never charge a second time.
+REPLAY_ACTIONS = {
+    'register-reprint-order',
+    'register-license-package',
+    'sign-reprint-contract',
+    'start-press-run',
+}

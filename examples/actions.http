@@ -205,3 +205,79 @@ Content-Type: application/json
 {
   "scope": "reading-room-score"
 }
+
+###
+
+# 13. 复版后按版号回读每页来稿批次、署名馆与各馆页数
+POST {{base}}/v1/actions/read-publication-provenance
+Content-Type: application/json
+
+{
+  "generation": 2,
+  "scope": "reading-room-score"
+}
+
+###
+
+# 14. 登记重印单，锁定八页与所印版号及现款、全程支出上限
+POST {{base}}/v1/actions/register-reprint-order
+Content-Type: application/json
+
+{
+  "order_id": "book-run",
+  "generation": 2,
+  "pages": ["p1", "p2", "p3", "p4", "p5", "p6", "p7", "p8"],
+  "cash_limit": 6,
+  "spend_limit": 9
+}
+
+###
+
+# 15. 登记授权包：馆名、批次、页号、三笔价钱与不可同署的包
+POST {{base}}/v1/actions/register-license-package
+Content-Type: application/json
+
+{
+  "order_id": "book-run",
+  "package_id": "north-pack",
+  "library": "North library",
+  "edition": "north-batch",
+  "pages": ["p1", "p2", "p3", "p4", "p5", "p6", "p7", "p8"],
+  "buyout_price": 6,
+  "deposit_price": 1,
+  "final_price": 5,
+  "incompatible": []
+}
+
+###
+
+# 16. 签印：返回定案合同、各撤签情形的逐页署名与未被支配的备选方案
+POST {{base}}/v1/actions/sign-reprint-contract
+Content-Type: application/json
+Idempotency-Key: book-run-signing
+
+{
+  "order_id": "book-run"
+}
+
+###
+
+# 17. 开机：凭单号报实际撤签馆，回读逐页署名、批次与本次尾款
+POST {{base}}/v1/actions/start-press-run
+Content-Type: application/json
+Idempotency-Key: book-run-press
+
+{
+  "order_id": "book-run",
+  "withdrawn_library": "North library"
+}
+
+###
+
+# 18. 财务回读：签约已付与开机应付的逐笔金额
+POST {{base}}/v1/actions/read-reprint-payment
+Content-Type: application/json
+
+{
+  "order_id": "book-run"
+}
